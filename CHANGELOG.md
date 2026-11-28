@@ -1,5 +1,8 @@
-## Unreleased
+## 0.9.0
 
+- [Breaking] Updated `cardano_flutter_sdk` to ^6.0.0, which pins `cardano_dart_types` 4.0.1 (and cbor ^6.5.3). Consumers take that `cardano_dart_types` version, with its breaking changes; see the [cardano_flutter_sdk 6.0.0 changelog](https://pub.dev/packages/cardano_flutter_sdk/changelog#600):
+  - Parsing a transaction refuses a body key it does not read (`TransactionBodyUnknownKeyException`, a `TransactionBodyParseException`), such as the Dijkstra era's keys 23 to 27, and a post-Alonzo output key other than 0 to 3 or a tagged one (`TransactionOutputUnknownKeyException`, a `TransactionOutputParseException`). Such a transaction can't be parsed, so it never reaches the Ledger mapping; before, the unread key was left out of the parsed body that was mapped and summarised, while the witnesses signed the original bytes
+  - `CardanoTransaction.isValidDi` is now `bool?`, null for a transaction without the isValid flag (`[body, witnessSet, auxiliaryData]`, the Dijkstra submission format), which now parses. Code reading it as a `bool` has to handle null. This package does not read it, so its API and the APDU mapping are unchanged
 - Tooling: Flutter 3.50.1 (still Dart 3.14.0) for development and CI; the minimum Dart SDK constraint is unchanged
 - CI: the PR workflow fails on unformatted Dart code (`dart format --set-exit-if-changed`); the code already passed, so nothing was reformatted
 
