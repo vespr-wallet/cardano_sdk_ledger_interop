@@ -1,6 +1,7 @@
 ## 0.10.1
 
 - `enforceLedgerKeyOrder: false` now skips every check that exists only because the Ledger rebuilds the body canonically, not only the canonical map key order: proposal procedures, mixed set tag (258) encodings, body keys and integer map keys out of ascending order, and indefinite-length lists, maps, byte strings and text strings. Keystone signs the given bytes as they are and only needs the request for its witness paths, so these checks refused dApp transactions it could sign. With mixed set tags, the request's `tagCborSets` is `true`. Checks that keep the witness paths correct still run. The default (`true`) is unchanged: the same checks, errors and messages
+- With `enforceLedgerKeyOrder: false`, an inline datum that is not plain definite bytes (the usual tag 24 wrapped encoding) no longer throws `UnimplementedError`: it is passed on opaque, as its raw CBOR encoding, since no witness path depends on it. The Ledger path still throws `UnimplementedError` for it
 
 ## 0.10.0
 
