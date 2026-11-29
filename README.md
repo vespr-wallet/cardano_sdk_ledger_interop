@@ -97,9 +97,13 @@ This produces a `SignatureRequestData` object, which contains all the informatio
 Custom errors are defined in `lib/src/errors/errors.dart`:
 
 - `CardanoLedgerInteropError`
-- `NotSupportedError`
-  - `NonCanonicalKeyOrderError`: CBOR map keys out of the canonical order Ledger requires; thrown before anything reaches the device. Pass `enforceLedgerKeyOrder: false` to `toLedgerSigningRequest` to skip it (Keystone)
+- `NotSupportedError`: among others, a body the Ledger would rebuild as different bytes: proposal procedures, mixed set tag (258) encodings, body or integer map keys out of ascending order, indefinite lengths
+  - `NonCanonicalKeyOrderError`: CBOR map keys out of the canonical order Ledger requires; thrown before anything reaches the device
 - `InvalidTransactionError`
+
+#### Signers other than Ledger
+
+The Ledger rebuilds the transaction body from the parsed fields and signs that, so `toLedgerSigningRequest` refuses every body it would rebuild differently (the errors above). A signer that signs the given bytes as they are, such as Keystone, only needs the request for its witness paths: pass `enforceLedgerKeyOrder: false` to skip all of these reproducibility checks, not only the key order one. The checks that keep the witness paths correct still run, such as the error for a wallet input whose payment key is beyond `maxDeriveAddressCount`.
 
 ---
 
