@@ -126,6 +126,7 @@ class TransactionSigningLedgerMapper {
       changeCredsToSigningPath: changeCredsToSigningPath,
       stakingCredentialsHex: stakeCredentialsHex,
       accountIndex: accountIndex,
+      enforceLedgerKeyOrder: enforceLedgerKeyOrder,
     );
 
     final parsedCollateralInputs = body.collateral?.toParsedInputs(inputUtxoToSigningPath: inputUtxoToSigningPath);
@@ -171,6 +172,7 @@ class TransactionSigningLedgerMapper {
         changeCredsToSigningPath: changeCredsToSigningPath,
         stakingCredentialsHex: stakeCredentialsHex,
         accountIndex: accountIndex,
+        enforceLedgerKeyOrder: enforceLedgerKeyOrder,
       ),
       totalCollateral: body.totalCollateral?.toBigInt(),
       votingProcedures: parsedVoterVotes,

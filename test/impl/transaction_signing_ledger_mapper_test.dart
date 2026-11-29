@@ -536,6 +536,31 @@ void main() async {
           expect(req.ledgerSignRequest.tx.outputs, hasLength(1));
         });
       });
+
+      group("inline datums", () {
+        String datumTx(String datumOption) =>
+            tx("a30081${input}0181a300${address}011a001e8480028201${datumOption}02$fee");
+        Matcher inlineDatum(String datumHex) => isA<ParsedOutputBabbage>()
+            .having((output) => output.datum, "datum", ParsedDatum.inline(datumHex: datumHex));
+
+        test("maps tag 24 definite bytes to their content on both paths", () async {
+          for (final enforce in [true, false]) {
+            final req = await map(datumTx("d8184105"), enforceLedgerKeyOrder: enforce);
+            expect(req.ledgerSignRequest.tx.outputs.single, inlineDatum("05"));
+          }
+        });
+
+        test("refuses a datum that is not plain definite bytes for Ledger", () {
+          expect(map(datumTx("05")), throwsA(isA<UnimplementedError>()));
+        });
+
+        test("opting out (Keystone) passes it on opaque, as its raw encoding", () async {
+          final req = await map(datumTx("05"), enforceLedgerKeyOrder: false);
+          expect(req.ledgerSignRequest.tx.outputs.single, inlineDatum("05"));
+          final indefinite = await map(datumTx("d8185f4105ff"), enforceLedgerKeyOrder: false);
+          expect(indefinite.ledgerSignRequest.tx.outputs.single, inlineDatum("d8185f4105ff"));
+        });
+      });
     });
 
     group("opting out (Keystone) skips the Ledger-only body checks", () {

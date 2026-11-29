@@ -8,25 +8,19 @@ extension OutputDatumHashX on OutputDatum_Hash {
 }
 
 extension OutputDatumX on OutputDatum {
-  ParsedDatum toParsedDatum() => switch (this) {
+  /// Ledger only gets inline datums that are plain definite bytes (the tag 24 wrapped encoding); anything else throws
+  /// [UnimplementedError]. With [enforceLedgerKeyOrder] off (Keystone signs the given bytes as they are), the datum
+  /// is passed on opaque, as its raw CBOR encoding: no witness path depends on it.
+  ParsedDatum toParsedDatum({required bool enforceLedgerKeyOrder}) => switch (this) {
         OutputDatum_Hash(datumHash: final datumHash) => ParsedDatum.hash(
             datumHashHex: datumHash.hexEncode(),
           ),
-        OutputDatum_Inline(plutusData: final plutusData) => ParsedDatum.inline(
-            datumHex: switch (plutusData) {
-              PlutusData_DefiniteBytes() => plutusData.bytes.hexEncode(),
-              // I don't think below implementation would work for indefinite bytes
-              //    not sure if it's meant to be supported
-              // PlutusData_IndefiniteBytes() => plutusData.bytesList.fold(
-              //     <int>[],
-              //     (previousValue, element) => [...previousValue, ...element],
-              //   ).hexEncode(),
-              PlutusData_IndefiniteBytes() => throw UnimplementedError(),
-              PlutusData_BigInt() => throw UnimplementedError(),
-              PlutusData_Constr() => throw UnimplementedError(),
-              PlutusData_List() => throw UnimplementedError(),
-              PlutusData_Map() => throw UnimplementedError(),
-            },
+        OutputDatum_Inline(plutusData: PlutusData_DefiniteBytes(:final bytes)) => ParsedDatum.inline(
+            datumHex: bytes.hexEncode(),
           ),
+        OutputDatum_Inline(:final plutusData) when !enforceLedgerKeyOrder => ParsedDatum.inline(
+            datumHex: cborEncode(plutusData.serialize(forJson: false)).hexEncode(),
+          ),
+        OutputDatum_Inline() => throw UnimplementedError(),
       };
 }

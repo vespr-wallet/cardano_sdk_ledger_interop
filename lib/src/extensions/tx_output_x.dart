@@ -11,6 +11,7 @@ extension CardanoTransactionOutputListX on List<CardanoTransactionOutput> {
     required Map<CredentialsHex, LedgerSigningPath> changeCredsToSigningPath,
     required CredentialsHex stakingCredentialsHex,
     required int accountIndex,
+    required bool enforceLedgerKeyOrder,
   }) =>
       map(
         (output) => output.toParsedOutput(
@@ -18,6 +19,7 @@ extension CardanoTransactionOutputListX on List<CardanoTransactionOutput> {
           changeCredsToSigningPath: changeCredsToSigningPath,
           stakingCredentialsHex: stakingCredentialsHex,
           accountIndex: accountIndex,
+          enforceLedgerKeyOrder: enforceLedgerKeyOrder,
         ),
       ).toList(growable: false);
 }
@@ -28,6 +30,7 @@ extension CardanoTransactionOutputX on CardanoTransactionOutput {
     required Map<CredentialsHex, LedgerSigningPath> changeCredsToSigningPath,
     required CredentialsHex stakingCredentialsHex,
     required int accountIndex,
+    required bool enforceLedgerKeyOrder,
   }) {
     final output = this;
     final destinationAddressHex = output.address.hexValue;
@@ -91,7 +94,7 @@ extension CardanoTransactionOutputX on CardanoTransactionOutput {
           destination: destination,
           amount: output.value.lovelace.toBigInt(),
           tokenBundle: tokenBundle,
-          datum: output.datum?.toParsedDatum(),
+          datum: output.datum?.toParsedDatum(enforceLedgerKeyOrder: enforceLedgerKeyOrder),
           referenceScriptHex: output.scriptRef?.hexEncode(),
         ),
     };
