@@ -11,7 +11,7 @@ environment:
 dependencies:
   cardano_dart_types: # no version specified | determined by cardano_flutter_sdk version
   cardano_flutter_sdk: ^6.0.0
-  ledger_cardano_plus: ^0.6.3
+  ledger_cardano_plus: ">=0.6.3 <0.8.0"
   meta: ^1.16.0
 
 dev_dependencies:
