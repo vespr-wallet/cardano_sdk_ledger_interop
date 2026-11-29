@@ -25,6 +25,9 @@ class TransactionSigningLedgerMapper {
     // Ideally this maxDeriveAddressCount should be based on the payment creds observed on chain
     required int maxDeriveAddressCount,
     required Map<UtxoAndIndex, Bech32OrBase58CardanoAddress> inputUtxoToAddress,
+    // Ledger refuses map keys (policy ids, asset names, withdrawals, voters) out of canonical order; signers that sign
+    // the given bytes as they are (Keystone) pass false
+    bool enforceLedgerKeyOrder = true,
   }) async {
     final body = tx.body;
 
@@ -51,10 +54,9 @@ class TransactionSigningLedgerMapper {
     // Ledger rebuilds the body canonically from the parsed fields (definite lengths, ascending integer map keys),
     // so any other encoding would be signed as different bytes. cardano_dart_types keeps the original encoding.
     if (!tx.hasAscendingBodyKeyOrder) {
-      throw NonCanonicalKeyOrderError(
-          "Transaction body keys are not in ascending order; Ledger can't reproduce this body");
+      throw NotSupportedError("Transaction body keys are not in ascending order; Ledger can't reproduce this body");
     }
-    _assertLedgerReproducible(body.serialize(forJson: false));
+    _assertLedgerReproducible(body.serialize(forJson: false), enforceLedgerKeyOrder: enforceLedgerKeyOrder);
 
     final credsData = await DerivationUtils.deriveCredsToSigningPath(
       xPubBech32: xPubBech32,
@@ -224,11 +226,11 @@ extension _Uint8ListX on Uint8List {
   ScriptDataHash toScriptDataHash() => ScriptDataHash(hexString: hexEncode());
 }
 
-/// Throws [NotSupportedError] on the first item in [value] that Ledger would re-encode differently or refuse:
-/// indefinite-length lists, maps, byte strings and text strings, and maps whose keys are out of canonical order
-/// ([NonCanonicalKeyOrderError]). Inline datums and reference scripts are opaque byte strings here, matching what the
-/// device receives.
-void _assertLedgerReproducible(CborValue value) {
+/// Throws [NotSupportedError] on the first item in [value] that Ledger would re-encode differently:
+/// indefinite-length lists, maps, byte strings and text strings, and maps whose integer keys are not ascending
+/// (post-Alonzo outputs). With [enforceLedgerKeyOrder], also [NonCanonicalKeyOrderError] on other maps whose keys
+/// Ledger refuses. Inline datums and reference scripts are opaque byte strings here, matching what the device receives.
+void _assertLedgerReproducible(CborValue value, {required bool enforceLedgerKeyOrder}) {
   final (lengthType, kind) = switch (value) {
     CborList() => (value.type, "list"),
     CborMap() => (value.type, "map"),
@@ -241,21 +243,32 @@ void _assertLedgerReproducible(CborValue value) {
   }
 
   if (value is CborMap) {
-    _assertCanonicalKeyOrder(value.keys);
+    final keys = value.keys.toList();
+    if (keys.every((key) => key is CborInt)) {
+      final intKeys = keys.cast<CborInt>().map((key) => key.toBigInt()).toList();
+      for (var i = 1; i < intKeys.length; i++) {
+        if (intKeys[i] <= intKeys[i - 1]) {
+          throw NotSupportedError("CBOR map keys are not in ascending order; Ledger can't reproduce this body");
+        }
+      }
+    } else if (enforceLedgerKeyOrder) {
+      _assertCanonicalKeyOrder(keys);
+    }
     value.forEach((key, item) {
-      _assertLedgerReproducible(key);
-      _assertLedgerReproducible(item);
+      _assertLedgerReproducible(key, enforceLedgerKeyOrder: enforceLedgerKeyOrder);
+      _assertLedgerReproducible(item, enforceLedgerKeyOrder: enforceLedgerKeyOrder);
     });
   } else if (value is CborList) {
-    value.forEach(_assertLedgerReproducible);
+    for (final item in value) {
+      _assertLedgerReproducible(item, enforceLedgerKeyOrder: enforceLedgerKeyOrder);
+    }
   }
 }
 
 /// The Ledger Cardano app's canonical map key order (`cbor_mapKeyFulfillsCanonicalOrdering` in LedgerHQ/app-cardano,
 /// RFC 7049 section 3.9): shorter encoded keys first, equal lengths in ascending bytewise order, no duplicates.
 /// The device checks it for policy ids and asset names (outputs and mint), withdrawals and voting procedures, and
-/// refuses the rest with 0x6B3B mid-review. The other maps in a body have unsigned integer keys, where this order is
-/// ascending numeric order, which the device needs too because it rebuilds those maps with sorted keys.
+/// refuses other orders with 0x6B3B mid-review. Integer-keyed maps are checked for ascending order separately.
 void _assertCanonicalKeyOrder(Iterable<CborValue> keys) {
   List<int>? previous;
   for (final key in keys) {

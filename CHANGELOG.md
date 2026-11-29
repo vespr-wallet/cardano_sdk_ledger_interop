@@ -1,7 +1,7 @@
 ## 0.10.0
 
 - The transaction mapper refuses CBOR map keys out of canonical order before anything is sent to the device, with the new `NonCanonicalKeyOrderError` (a `NotSupportedError`). The rule is the Ledger Cardano app's: shorter encoded keys first, equal lengths in ascending bytewise order, no duplicates. The device enforces it on policy ids and asset names (outputs and mint), withdrawals and voting procedures, and refused such transactions partway through the review with status 0x6B3B ("CBOR canonical order"); this mostly hits dApp-built minting transactions. Reordering the keys would change the transaction id, so the transaction has to be rebuilt by whoever made it
-- Body and output keys out of ascending order also throw `NonCanonicalKeyOrderError` now; it is a `NotSupportedError`, so existing handlers still catch them. Nested maps report "CBOR map keys are not in canonical order" instead of "not in ascending order"
+- `toLedgerSigningRequest` takes `enforceLedgerKeyOrder` (default `true`). Signers that sign the given bytes as they are, such as Keystone, pass `false` to skip this check. The existing checks (ascending body and output keys, definite lengths) are unchanged and still run either way
 
 ## 0.9.0
 

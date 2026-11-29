@@ -98,7 +98,7 @@ Custom errors are defined in `lib/src/errors/errors.dart`:
 
 - `CardanoLedgerInteropError`
 - `NotSupportedError`
-  - `NonCanonicalKeyOrderError`: CBOR map keys out of the canonical order Ledger requires; thrown before anything reaches the device
+  - `NonCanonicalKeyOrderError`: CBOR map keys out of the canonical order Ledger requires; thrown before anything reaches the device. Pass `enforceLedgerKeyOrder: false` to `toLedgerSigningRequest` to skip it (Keystone)
 - `InvalidTransactionError`
 
 ---

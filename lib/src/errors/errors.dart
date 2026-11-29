@@ -14,9 +14,10 @@ class NotSupportedError extends CardanoLedgerInteropError {
   NotSupportedError(super.message);
 }
 
-/// The transaction body has CBOR map keys out of canonical order, so Ledger refuses it (status 0x6B3B,
-/// "CBOR canonical order") or can't reproduce it. Reordering the keys would change the transaction id, so only
-/// whoever built the transaction (usually a dApp) can fix it. A [NotSupportedError], so existing handlers still match.
+/// The transaction body has non-integer CBOR map keys (policy ids, asset names, withdrawals, voters) out of the
+/// canonical order Ledger requires, so the device would refuse it (status 0x6B3B, "CBOR canonical order").
+/// Reordering the keys would change the transaction id, so only whoever built the transaction (usually a dApp) can fix
+/// it. A [NotSupportedError], so existing handlers still match.
 class NonCanonicalKeyOrderError extends NotSupportedError {
   NonCanonicalKeyOrderError(super.message);
 }

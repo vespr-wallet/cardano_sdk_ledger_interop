@@ -375,7 +375,8 @@ void main() async {
   });
 
   group("fail closed on bodies Ledger can't reproduce", () {
-    Future<SignatureRequestData> map(String txHex) => mapper.toLedgerSigningRequest(
+    Future<SignatureRequestData> map(String txHex, {bool enforceLedgerKeyOrder = true}) =>
+        mapper.toLedgerSigningRequest(
           tx: CardanoTransaction.deserializeFromHex(txHex),
           networkId: NetworkId.mainnet,
           xPubBech32: xPubBech32,
@@ -385,6 +386,7 @@ void main() async {
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#0":
                 "addr1qy2vzmtlgvjrhkq50rngh8d482zj3l20kyrc6kx4ffl3zfqayfawlf9hwv2fzuygt2km5v92kvf8e3s3mk7ynxw77cwqf7zhh2",
           },
+          enforceLedgerKeyOrder: enforceLedgerKeyOrder,
         );
 
     test("rejects proposal procedures", () {
@@ -427,7 +429,7 @@ void main() async {
 
       test("rejects output map keys out of ascending order", () {
         expect(
-            map(tx("a30081${input}0181a2011a001e848000${address}02$fee")), rejectedBecause("not in canonical order"));
+            map(tx("a30081${input}0181a2011a001e848000${address}02$fee")), rejectedBecause("not in ascending order"));
       });
 
       group("canonical map key order (Ledger status 0x6B3B)", () {
@@ -478,6 +480,17 @@ void main() async {
           final drepB = "8202581c${"dd" * 28}";
           final drepA = "8202581c${"cc" * 28}";
           expect(map(tx("a40081${input}0181${output}02${fee}13a2$drepB$vote$drepA$vote")), nonCanonical);
+        });
+
+        test("opting out (Keystone) skips the canonical check, keeping the ascending integer key check", () async {
+          final req = await map(tx(mintBody("a1${policyA}a2$asset0000$assetFf")), enforceLedgerKeyOrder: false);
+          expect(req.ledgerSignRequest.tx.mint?.single.tokens.map((token) => token.assetNameHex), ["0000", "ff"]);
+          expect(
+            map(tx("a30081${input}0181a2011a001e848000${address}02$fee"), enforceLedgerKeyOrder: false),
+            throwsA(isA<NotSupportedError>()
+                .having((e) => e, "error", isNot(isA<NonCanonicalKeyOrderError>()))
+                .having((e) => e.message, "message", contains("not in ascending order"))),
+          );
         });
 
         test("is a NotSupportedError, so existing handlers still catch it", () {
