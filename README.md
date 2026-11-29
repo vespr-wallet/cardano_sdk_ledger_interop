@@ -33,7 +33,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  cardano_sdk_ledger_interop: ^0.9.0
+  cardano_sdk_ledger_interop: ^0.10.0
   cardano_flutter_sdk: ^6.0.0
   ledger_cardano_plus: ^0.6.3
   cardano_dart_types: # version as required by cardano_flutter_sdk
@@ -98,6 +98,7 @@ Custom errors are defined in `lib/src/errors/errors.dart`:
 
 - `CardanoLedgerInteropError`
 - `NotSupportedError`
+  - `NonCanonicalKeyOrderError`: CBOR map keys out of the canonical order Ledger requires; thrown before anything reaches the device. Pass `enforceLedgerKeyOrder: false` to `toLedgerSigningRequest` to skip it (Keystone)
 - `InvalidTransactionError`
 
 ---

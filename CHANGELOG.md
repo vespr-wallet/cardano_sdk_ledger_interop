@@ -1,3 +1,8 @@
+## 0.10.0
+
+- The transaction mapper refuses CBOR map keys out of canonical order before anything is sent to the device, with the new `NonCanonicalKeyOrderError` (a `NotSupportedError`). The rule is the Ledger Cardano app's: shorter encoded keys first, equal lengths in ascending bytewise order, no duplicates. The device enforces it on policy ids and asset names (outputs and mint), withdrawals and voting procedures, and refused such transactions partway through the review with status 0x6B3B ("CBOR canonical order"); this mostly hits dApp-built minting transactions. Reordering the keys would change the transaction id, so the transaction has to be rebuilt by whoever made it
+- `toLedgerSigningRequest` takes `enforceLedgerKeyOrder` (default `true`). Signers that sign the given bytes as they are, such as Keystone, pass `false` to skip this check. The existing checks (ascending body and output keys, definite lengths) are unchanged and still run either way
+
 ## 0.9.0
 
 - [Breaking] Updated `cardano_flutter_sdk` to ^6.0.0, which pins `cardano_dart_types` 4.0.1 (and cbor ^6.5.3). Consumers take that `cardano_dart_types` version, with its breaking changes; see the [cardano_flutter_sdk 6.0.0 changelog](https://pub.dev/packages/cardano_flutter_sdk/changelog#600):
