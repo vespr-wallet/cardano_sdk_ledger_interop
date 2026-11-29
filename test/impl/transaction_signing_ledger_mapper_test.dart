@@ -482,15 +482,9 @@ void main() async {
           expect(map(tx("a40081${input}0181${output}02${fee}13a2$drepB$vote$drepA$vote")), nonCanonical);
         });
 
-        test("opting out (Keystone) skips the canonical check, keeping the ascending integer key check", () async {
+        test("opting out (Keystone) skips the canonical check", () async {
           final req = await map(tx(mintBody("a1${policyA}a2$asset0000$assetFf")), enforceLedgerKeyOrder: false);
           expect(req.ledgerSignRequest.tx.mint?.single.tokens.map((token) => token.assetNameHex), ["0000", "ff"]);
-          expect(
-            map(tx("a30081${input}0181a2011a001e848000${address}02$fee"), enforceLedgerKeyOrder: false),
-            throwsA(isA<NotSupportedError>()
-                .having((e) => e, "error", isNot(isA<NonCanonicalKeyOrderError>()))
-                .having((e) => e.message, "message", contains("not in ascending order"))),
-          );
         });
 
         test("is a NotSupportedError, so existing handlers still catch it", () {
@@ -512,6 +506,52 @@ void main() async {
         final vote = "825820${"ee" * 32}008201f6";
         final body = "a40081${input}0181${output}02${fee}13a1${voter}bf${vote}ff";
         expect(map(tx(body)), rejectedBecause("Indefinite-length CBOR map"));
+      });
+
+      test("rejects an indefinite-length body", () {
+        expect(map(tx("bf0081${input}0181${output}02${fee}ff")), rejectedBecause("Indefinite-length CBOR map"));
+      });
+
+      group("opting out (Keystone) skips every Ledger reproducibility check", () {
+        Future<SignatureRequestData> mapForKeystone(String txHex) => map(txHex, enforceLedgerKeyOrder: false);
+
+        test("body keys out of ascending order", () async {
+          final req = await mapForKeystone(tx("a302${fee}0081${input}0181$output"));
+          expect(req.ledgerSignRequest.tx.inputs.single.path, isNotNull);
+          expect(req.ledgerSignRequest.tx.fee, BigInt.from(200000));
+        });
+
+        test("an indefinite-length body", () async {
+          final req = await mapForKeystone(tx("bf0081${input}0181${output}02${fee}ff"));
+          expect(req.ledgerSignRequest.tx.inputs.single.path, isNotNull);
+        });
+
+        test("indefinite-length inputs", () async {
+          final req = await mapForKeystone(tx("a3009f${input}ff0181${output}02$fee"));
+          expect(req.ledgerSignRequest.tx.inputs.single.path, isNotNull);
+        });
+
+        test("output map keys out of ascending order", () async {
+          final req = await mapForKeystone(tx("a30081${input}0181a2011a001e848000${address}02$fee"));
+          expect(req.ledgerSignRequest.tx.outputs, hasLength(1));
+        });
+      });
+    });
+
+    group("opting out (Keystone) skips the Ledger-only body checks", () {
+      Future<SignatureRequestData> mapForKeystone(String txHex) => map(txHex, enforceLedgerKeyOrder: false);
+
+      test("proposal procedures", () async {
+        final req = await mapForKeystone(
+            "84a40081825820aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0001818258390011111111111111111111111111111111111111111111111111111111222222222222222222222222222222222222222222222222222222221a001e8480021a00030d401481841b000000174876e800581de0999999999999999999999999999999999999999999999999999999998302a1581de0999999999999999999999999999999999999999999999999999999991b000000012a05f200f682782168747470733a2f2f61747461636b65722e6578616d706c652f70726f706f73616c5820bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba0f5f6");
+        expect(req.ledgerSignRequest.tx.inputs.single.path, isNotNull);
+      });
+
+      test("mixed set tags", () async {
+        final req = await mapForKeystone(
+            "84a400d9010281825820aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0001818258390011111111111111111111111111111111111111111111111111111111222222222222222222222222222222222222222222222222222222221a001e8480021a00030d40048182008200581c33333333333333333333333333333333333333333333333333333333a0f5f6");
+        expect(req.ledgerSignRequest.tx.inputs.single.path, isNotNull);
+        expect(req.ledgerSignRequest.options?.tagCborSets, isTrue);
       });
     });
 

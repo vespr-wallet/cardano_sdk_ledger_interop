@@ -1,3 +1,7 @@
+## 0.10.1
+
+- `enforceLedgerKeyOrder: false` now skips every check that exists only because the Ledger rebuilds the body canonically, not only the canonical map key order: proposal procedures, mixed set tag (258) encodings, body keys and integer map keys out of ascending order, and indefinite-length lists, maps, byte strings and text strings. Keystone signs the given bytes as they are and only needs the request for its witness paths, so these checks refused dApp transactions it could sign. With mixed set tags, the request's `tagCborSets` is `true`. Checks that keep the witness paths correct still run. The default (`true`) is unchanged: the same checks, errors and messages
+
 ## 0.10.0
 
 - The transaction mapper refuses CBOR map keys out of canonical order before anything is sent to the device, with the new `NonCanonicalKeyOrderError` (a `NotSupportedError`). The rule is the Ledger Cardano app's: shorter encoded keys first, equal lengths in ascending bytewise order, no duplicates. The device enforces it on policy ids and asset names (outputs and mint), withdrawals and voting procedures, and refused such transactions partway through the review with status 0x6B3B ("CBOR canonical order"); this mostly hits dApp-built minting transactions. Reordering the keys would change the transaction id, so the transaction has to be rebuilt by whoever made it

@@ -25,14 +25,16 @@ class TransactionSigningLedgerMapper {
     // Ideally this maxDeriveAddressCount should be based on the payment creds observed on chain
     required int maxDeriveAddressCount,
     required Map<UtxoAndIndex, Bech32OrBase58CardanoAddress> inputUtxoToAddress,
-    // Ledger refuses map keys (policy ids, asset names, withdrawals, voters) out of canonical order; signers that sign
-    // the given bytes as they are (Keystone) pass false
+    // Ledger rebuilds the body from the parsed fields and signs that, so by default every body it would rebuild
+    // differently is refused: proposal procedures, mixed set tags, body or integer map keys out of ascending order,
+    // other map keys out of canonical order, indefinite lengths. Signers that sign the given bytes as they are
+    // (Keystone) pass false to skip all of these. Checks that keep the witness paths correct still run.
     bool enforceLedgerKeyOrder = true,
   }) async {
     final body = tx.body;
 
     // ParsedTransaction has no proposals field; dropping them would make the device sign a different body
-    if (body.proposalProcedures?.isNotEmpty ?? false) {
+    if (enforceLedgerKeyOrder && (body.proposalProcedures?.isNotEmpty ?? false)) {
       throw NotSupportedError("Proposal procedures are not supported for Ledger signing");
     }
 
@@ -47,16 +49,18 @@ class TransactionSigningLedgerMapper {
       ])
         if (tags != null) tags.contains(258),
     };
-    if (setTags.length > 1) {
+    if (enforceLedgerKeyOrder && setTags.length > 1) {
       throw NotSupportedError("Mixed CBOR set tag (258) encoding is not supported for Ledger signing");
     }
 
     // Ledger rebuilds the body canonically from the parsed fields (definite lengths, ascending integer map keys),
     // so any other encoding would be signed as different bytes. cardano_dart_types keeps the original encoding.
-    if (!tx.hasAscendingBodyKeyOrder) {
-      throw NotSupportedError("Transaction body keys are not in ascending order; Ledger can't reproduce this body");
+    if (enforceLedgerKeyOrder) {
+      if (!tx.hasAscendingBodyKeyOrder) {
+        throw NotSupportedError("Transaction body keys are not in ascending order; Ledger can't reproduce this body");
+      }
+      _assertLedgerReproducible(body.serialize(forJson: false));
     }
-    _assertLedgerReproducible(body.serialize(forJson: false), enforceLedgerKeyOrder: enforceLedgerKeyOrder);
 
     final credsData = await DerivationUtils.deriveCredsToSigningPath(
       xPubBech32: xPubBech32,
@@ -181,7 +185,8 @@ class TransactionSigningLedgerMapper {
      * If false or not given, do not use the tags.
      */
     final options = ParsedTransactionOptions(
-      tagCborSets: setTags.single,
+      // Inputs always contribute, so this is the one encoding in use unless the mixed-tag check was skipped
+      tagCborSets: setTags.contains(true),
     );
 
     final ledgerSignRequest = ParsedSigningRequest(
@@ -228,9 +233,9 @@ extension _Uint8ListX on Uint8List {
 
 /// Throws [NotSupportedError] on the first item in [value] that Ledger would re-encode differently:
 /// indefinite-length lists, maps, byte strings and text strings, and maps whose integer keys are not ascending
-/// (post-Alonzo outputs). With [enforceLedgerKeyOrder], also [NonCanonicalKeyOrderError] on other maps whose keys
-/// Ledger refuses. Inline datums and reference scripts are opaque byte strings here, matching what the device receives.
-void _assertLedgerReproducible(CborValue value, {required bool enforceLedgerKeyOrder}) {
+/// (post-Alonzo outputs). Also [NonCanonicalKeyOrderError] on other maps whose keys Ledger refuses. Inline datums and
+/// reference scripts are opaque byte strings here, matching what the device receives.
+void _assertLedgerReproducible(CborValue value) {
   final (lengthType, kind) = switch (value) {
     CborList() => (value.type, "list"),
     CborMap() => (value.type, "map"),
@@ -251,17 +256,15 @@ void _assertLedgerReproducible(CborValue value, {required bool enforceLedgerKeyO
           throw NotSupportedError("CBOR map keys are not in ascending order; Ledger can't reproduce this body");
         }
       }
-    } else if (enforceLedgerKeyOrder) {
+    } else {
       _assertCanonicalKeyOrder(keys);
     }
     value.forEach((key, item) {
-      _assertLedgerReproducible(key, enforceLedgerKeyOrder: enforceLedgerKeyOrder);
-      _assertLedgerReproducible(item, enforceLedgerKeyOrder: enforceLedgerKeyOrder);
+      _assertLedgerReproducible(key);
+      _assertLedgerReproducible(item);
     });
   } else if (value is CborList) {
-    for (final item in value) {
-      _assertLedgerReproducible(item, enforceLedgerKeyOrder: enforceLedgerKeyOrder);
-    }
+    value.forEach(_assertLedgerReproducible);
   }
 }
 
