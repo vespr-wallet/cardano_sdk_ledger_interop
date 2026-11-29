@@ -51,7 +51,8 @@ class TransactionSigningLedgerMapper {
     // Ledger rebuilds the body canonically from the parsed fields (definite lengths, ascending integer map keys),
     // so any other encoding would be signed as different bytes. cardano_dart_types keeps the original encoding.
     if (!tx.hasAscendingBodyKeyOrder) {
-      throw NotSupportedError("Transaction body keys are not in ascending order; Ledger can't reproduce this body");
+      throw NonCanonicalKeyOrderError(
+          "Transaction body keys are not in ascending order; Ledger can't reproduce this body");
     }
     _assertLedgerReproducible(body.serialize(forJson: false));
 
@@ -223,9 +224,9 @@ extension _Uint8ListX on Uint8List {
   ScriptDataHash toScriptDataHash() => ScriptDataHash(hexString: hexEncode());
 }
 
-/// Throws [NotSupportedError] on the first item in [value] that Ledger would re-encode differently:
-/// indefinite-length lists, maps, byte strings and text strings, and maps whose integer keys are not ascending
-/// (post-Alonzo outputs). Inline datums and reference scripts are opaque byte strings here, matching what the
+/// Throws [NotSupportedError] on the first item in [value] that Ledger would re-encode differently or refuse:
+/// indefinite-length lists, maps, byte strings and text strings, and maps whose keys are out of canonical order
+/// ([NonCanonicalKeyOrderError]). Inline datums and reference scripts are opaque byte strings here, matching what the
 /// device receives.
 void _assertLedgerReproducible(CborValue value) {
   final (lengthType, kind) = switch (value) {
@@ -240,15 +241,7 @@ void _assertLedgerReproducible(CborValue value) {
   }
 
   if (value is CborMap) {
-    final keys = value.keys.toList();
-    if (keys.every((key) => key is CborInt)) {
-      final intKeys = keys.cast<CborInt>().map((key) => key.toBigInt()).toList();
-      for (var i = 1; i < intKeys.length; i++) {
-        if (intKeys[i] <= intKeys[i - 1]) {
-          throw NotSupportedError("CBOR map keys are not in ascending order; Ledger can't reproduce this body");
-        }
-      }
-    }
+    _assertCanonicalKeyOrder(value.keys);
     value.forEach((key, item) {
       _assertLedgerReproducible(key);
       _assertLedgerReproducible(item);
@@ -256,4 +249,28 @@ void _assertLedgerReproducible(CborValue value) {
   } else if (value is CborList) {
     value.forEach(_assertLedgerReproducible);
   }
+}
+
+/// The Ledger Cardano app's canonical map key order (`cbor_mapKeyFulfillsCanonicalOrdering` in LedgerHQ/app-cardano,
+/// RFC 7049 section 3.9): shorter encoded keys first, equal lengths in ascending bytewise order, no duplicates.
+/// The device checks it for policy ids and asset names (outputs and mint), withdrawals and voting procedures, and
+/// refuses the rest with 0x6B3B mid-review. The other maps in a body have unsigned integer keys, where this order is
+/// ascending numeric order, which the device needs too because it rebuilds those maps with sorted keys.
+void _assertCanonicalKeyOrder(Iterable<CborValue> keys) {
+  List<int>? previous;
+  for (final key in keys) {
+    final encoded = cborEncode(key);
+    if (previous != null && !_isCanonicallyBefore(previous, encoded)) {
+      throw NonCanonicalKeyOrderError("CBOR map keys are not in canonical order; Ledger can't sign this body");
+    }
+    previous = encoded;
+  }
+}
+
+bool _isCanonicallyBefore(List<int> previous, List<int> next) {
+  if (previous.length != next.length) return previous.length < next.length;
+  for (var i = 0; i < previous.length; i++) {
+    if (previous[i] != next[i]) return previous[i] < next[i];
+  }
+  return false; // duplicate key
 }

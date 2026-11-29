@@ -427,7 +427,62 @@ void main() async {
 
       test("rejects output map keys out of ascending order", () {
         expect(
-            map(tx("a30081${input}0181a2011a001e848000${address}02$fee")), rejectedBecause("not in ascending order"));
+            map(tx("a30081${input}0181a2011a001e848000${address}02$fee")), rejectedBecause("not in canonical order"));
+      });
+
+      group("canonical map key order (Ledger status 0x6B3B)", () {
+        final policyA = "581c${"11" * 28}";
+        final policyB = "581c${"22" * 28}";
+        // asset names: 0x01 and 0xff (1 byte), 0x0000 (2 bytes); amounts are 1
+        const asset01 = "410101";
+        const assetFf = "41ff01";
+        const asset0000 = "42000001";
+        String mintBody(String mint) => "a40081${input}0181${output}02${fee}09$mint";
+        final nonCanonical = throwsA(
+          isA<NonCanonicalKeyOrderError>().having((e) => e.message, "message", contains("not in canonical order")),
+        );
+
+        test("accepts mint keys in canonical order: shorter asset names first, then bytewise", () async {
+          final req = await map(tx(mintBody("a2${policyA}a3$asset01$assetFf$asset0000${policyB}a1$asset01")));
+          final mint = req.ledgerSignRequest.tx.mint;
+          expect(mint?.map((group) => group.policyIdHex), ["11" * 28, "22" * 28]);
+          expect(mint?.first.tokens.map((token) => token.assetNameHex), ["01", "ff", "0000"]);
+        });
+
+        test("rejects mint asset names of equal length out of bytewise order", () {
+          expect(map(tx(mintBody("a1${policyA}a2$assetFf$asset01"))), nonCanonical);
+        });
+
+        test("rejects a longer mint asset name before a shorter one", () {
+          // bytewise 0x0000 < 0xff, but Ledger sorts by length first
+          expect(map(tx(mintBody("a1${policyA}a2$asset0000$assetFf"))), nonCanonical);
+        });
+
+        test("rejects mint policy ids out of order", () {
+          expect(map(tx(mintBody("a2${policyB}a1$asset01${policyA}a1$asset01"))), nonCanonical);
+        });
+
+        test("rejects output multi-asset policy ids out of order", () {
+          final multiAssetOutput = "82${address}821a001e8480a2${policyB}a1$asset01${policyA}a1$asset01";
+          expect(map(tx("a30081${input}0181${multiAssetOutput}02$fee")), nonCanonical);
+        });
+
+        test("rejects withdrawals out of order", () {
+          final rewardA = "581de1${"33" * 28}";
+          final rewardB = "581de1${"44" * 28}";
+          expect(map(tx("a40081${input}0181${output}02${fee}05a2${rewardB}00${rewardA}00")), nonCanonical);
+        });
+
+        test("rejects voters out of order", () {
+          final vote = "a1825820${"ee" * 32}008201f6";
+          final drepB = "8202581c${"dd" * 28}";
+          final drepA = "8202581c${"cc" * 28}";
+          expect(map(tx("a40081${input}0181${output}02${fee}13a2$drepB$vote$drepA$vote")), nonCanonical);
+        });
+
+        test("is a NotSupportedError, so existing handlers still catch it", () {
+          expect(map(tx(mintBody("a1${policyA}a2$assetFf$asset01"))), throwsA(isA<NotSupportedError>()));
+        });
       });
 
       test("rejects indefinite-length inputs", () {
