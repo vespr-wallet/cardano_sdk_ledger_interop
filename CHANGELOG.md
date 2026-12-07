@@ -1,3 +1,7 @@
+## Unreleased
+
+- Tooling: Flutter 3.50.2 / Dart 3.14.2 for development and CI (`.tool-versions`); the minimum Dart SDK constraint is unchanged
+
 ## 0.10.1
 
 - `enforceLedgerKeyOrder: false` now skips every check that exists only because the Ledger rebuilds the body canonically, not only the canonical map key order: proposal procedures, mixed set tag (258) encodings, body keys and integer map keys out of ascending order, and indefinite-length lists, maps, byte strings and text strings. Keystone signs the given bytes as they are and only needs the request for its witness paths, so these checks refused dApp transactions it could sign. With mixed set tags, the request's `tagCborSets` is `true`. Checks that keep the witness paths correct still run. The default (`true`) is unchanged: the same checks, errors and messages
