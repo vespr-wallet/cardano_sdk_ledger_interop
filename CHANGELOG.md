@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Tooling: Flutter 3.50.2 / Dart 3.14.2 for development and CI (`.tool-versions`); the minimum Dart SDK constraint is unchanged
+- Tooling: Flutter 3.50.3 / Dart 3.14.3 for development and CI (`.tool-versions`); the minimum Dart SDK constraint is unchanged
 
 ## 0.10.1
 
