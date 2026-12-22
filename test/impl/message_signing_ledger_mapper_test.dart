@@ -3,7 +3,6 @@ import "package:cardano_flutter_sdk/cardano_flutter_sdk.dart";
 import "package:cardano_sdk_ledger_interop/src/impl/message_signing_ledger_mapper.dart";
 import "package:ledger_cardano_plus/ledger_cardano_plus_models.dart";
 // ignore: depend_on_referenced_packages
-import "package:pinenacl/encoding.dart";
 import "package:test/test.dart";
 
 enum _AddEncoding { bech32, hex, hexCred }
@@ -564,7 +563,7 @@ void main() async {
               requestedSignerRaw:
                   "addr1qx2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp", // Invalid checksum
             ),
-            throwsA(isA<InvalidChecksum>()),
+            throwsA(isA<FormatException>()),
           );
         });
 
